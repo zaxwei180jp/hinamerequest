@@ -630,6 +630,154 @@
             border-color: var(--primary);
         }
 
+        /* Batch selection */
+        .card.selected {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px var(--accent);
+        }
+
+        .select-box {
+            flex-shrink: 0;
+            width: 28px;
+            height: 28px;
+            margin-top: 0.1rem;
+            border: 2px solid #E8D0D0;
+            border-radius: 0.4rem;
+            background-color: #FAFAFA;
+            color: transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            min-width: auto;
+            min-height: auto;
+        }
+
+        .select-box .check-mark {
+            font-size: 1rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .card.selected .select-box {
+            background-color: var(--primary);
+            border-color: var(--primary);
+            color: #FFFFFF;
+        }
+
+        body.batch-active .container {
+            padding-bottom: 6rem;
+        }
+
+        .batch-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 900;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+            background-color: var(--surface);
+            border-top: 1px solid var(--border);
+            box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.06);
+        }
+
+        .batch-bar.active {
+            display: flex;
+        }
+
+        .batch-info {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            min-width: 0;
+        }
+
+        .batch-count {
+            font-size: 0.9rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .batch-link {
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-size: 0.85rem;
+            font-weight: 600;
+            padding: 0.25rem;
+            cursor: pointer;
+            white-space: nowrap;
+            min-width: auto;
+            min-height: auto;
+        }
+
+        .batch-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .batch-btn {
+            padding: 0.5rem 0.6rem;
+            border: 1px solid var(--primary);
+            border-radius: 0.5rem;
+            background-color: var(--surface);
+            color: var(--text);
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            min-width: auto;
+            min-height: 36px;
+        }
+
+        .batch-btn:active {
+            background-color: var(--accent);
+        }
+
+        .batch-btn.batch-close {
+            border-color: var(--border);
+            color: var(--text-light);
+        }
+
+        .batch-picker {
+            position: fixed;
+            inset: 0;
+            z-index: 1100;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+            background-color: rgba(0, 0, 0, 0.35);
+        }
+
+        .batch-picker.active {
+            display: flex;
+        }
+
+        .batch-picker-panel {
+            width: 100%;
+            max-width: 520px;
+            padding: 1.25rem 1rem calc(1rem + env(safe-area-inset-bottom));
+            background-color: var(--surface);
+            border-radius: 1rem 1rem 0 0;
+        }
+
+        .batch-picker-title {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+        }
+
+        .batch-picker-cancel {
+            width: 100%;
+            margin-top: 0.75rem;
+        }
+
         /* Section */
         .form-section {
             margin-bottom: 2rem;
@@ -996,6 +1144,29 @@
         </div>
     </div>
 
+    <!-- Batch action bar -->
+    <div class="batch-bar" id="batchBar">
+        <div class="batch-info">
+            <span class="batch-count" id="batchCount">已選 0 筆</span>
+            <button type="button" class="batch-link" id="batchSelectAll">全選</button>
+        </div>
+        <div class="batch-actions">
+            <button type="button" class="batch-btn" data-batch-field="buyStatus">購買</button>
+            <button type="button" class="batch-btn" data-batch-field="payStatus">付款</button>
+            <button type="button" class="batch-btn" data-batch-field="shipStatus">發貨</button>
+            <button type="button" class="batch-btn batch-close" id="batchClear" aria-label="取消選取">✕</button>
+        </div>
+    </div>
+
+    <!-- Batch status picker -->
+    <div class="batch-picker" id="batchPicker">
+        <div class="batch-picker-panel">
+            <div class="batch-picker-title" id="batchPickerTitle">選擇狀態</div>
+            <div class="status-button-group" id="batchPickerOptions"></div>
+            <button type="button" class="btn btn-secondary batch-picker-cancel" id="batchPickerCancel">取消</button>
+        </div>
+    </div>
+
     <script>
         // Configuration
         const NOTION_DB_ID = '3e1c662d5fc480f680b0ef4c0b936e25';
@@ -1035,6 +1206,10 @@
             shipStatuses: []
         };
         let uploadedImages = [];
+
+        // Batch selection state
+        let selectedIds = new Set();
+        let visibleItemIds = [];
 
         // Filter State
         let filters = {
@@ -1521,8 +1696,13 @@
                 return true;
             });
 
+            // Batch selection only applies to what is currently visible
+            visibleItemIds = filteredItems.map(item => item.id);
+            selectedIds = new Set([...selectedIds].filter(id => visibleItemIds.includes(id)));
+
             if (filteredItems.length === 0) {
                 listView.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📋</div><p>沒有符合的需求單</p></div>';
+                updateBar();
                 updateStats();
                 return;
             }
@@ -1543,8 +1723,10 @@
                 const images = productImagesValue ? JSON.parse(productImagesValue) : [];
                 const firstImage = images.length > 0 ? images[0] : null;
 
+                const isSelected = selectedIds.has(item.id);
+
                 return `
-                    <div class="card" onclick="editItem('${item.id}')">
+                    <div class="card ${isSelected ? 'selected' : ''}" data-card-id="${item.id}" onclick="handleCardClick(event, '${item.id}')">
                         <div class="card-content">
                             <div class="card-header">
                                 <div>
@@ -1554,6 +1736,7 @@
                                         ${category ? `<span class="card-category">📦 ${category}</span>` : ''}
                                     </div>
                                 </div>
+                                <button type="button" class="select-box" aria-label="選取" onclick="event.stopPropagation(); toggleSelect('${item.id}')"><span class="check-mark">✓</span></button>
                             </div>
                             <div class="card-info">
                                 <div class="info-item">
@@ -1580,7 +1763,131 @@
                     </div>
                 `;
             }).join('') + '</div>';
+            updateBar();
             updateStats();
+        }
+
+        // ===== Batch selection =====
+
+        // Tap on a card: toggle selection while in selection mode, otherwise open editor
+        function handleCardClick(e, id) {
+            if (selectedIds.size > 0) {
+                toggleSelect(id);
+                return;
+            }
+            editItem(id);
+        }
+
+        function toggleSelect(id) {
+            if (selectedIds.has(id)) {
+                selectedIds.delete(id);
+            } else {
+                selectedIds.add(id);
+            }
+            refreshCardSelection();
+            updateBar();
+        }
+
+        function isAllVisibleSelected() {
+            return visibleItemIds.length > 0 && visibleItemIds.every(id => selectedIds.has(id));
+        }
+
+        function toggleSelectAll() {
+            if (isAllVisibleSelected()) {
+                selectedIds.clear();
+            } else {
+                visibleItemIds.forEach(id => selectedIds.add(id));
+            }
+            refreshCardSelection();
+            updateBar();
+        }
+
+        function clearSelection() {
+            selectedIds.clear();
+            refreshCardSelection();
+            updateBar();
+        }
+
+        // Sync card highlight and checkbox with selectedIds without re-rendering the list
+        function refreshCardSelection() {
+            document.querySelectorAll('.card[data-card-id]').forEach(card => {
+                card.classList.toggle('selected', selectedIds.has(card.dataset.cardId));
+            });
+        }
+
+        function updateBar() {
+            const count = selectedIds.size;
+            document.getElementById('batchBar').classList.toggle('active', count > 0);
+            document.body.classList.toggle('batch-active', count > 0);
+            document.getElementById('batchCount').textContent = `已選 ${count} 筆`;
+            document.getElementById('batchSelectAll').textContent = isAllVisibleSelected() ? '取消全選' : '全選';
+        }
+
+        const BATCH_FIELDS = {
+            buyStatus: { label: '購買狀態', options: () => fieldOptions.buyStatuses },
+            payStatus: { label: '付款狀態', options: () => fieldOptions.payStatuses },
+            shipStatus: { label: '發貨狀態', options: () => fieldOptions.shipStatuses }
+        };
+
+        function openBatchPicker(fieldKey) {
+            const cfg = BATCH_FIELDS[fieldKey];
+            document.getElementById('batchPickerTitle').textContent = `將 ${selectedIds.size} 筆的「${cfg.label}」改為`;
+
+            const group = document.getElementById('batchPickerOptions');
+            group.innerHTML = '';
+            cfg.options().forEach(status => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'status-btn';
+                btn.textContent = status;
+                btn.addEventListener('click', () => applyBatchStatus(fieldKey, status));
+                group.appendChild(btn);
+            });
+
+            document.getElementById('batchPicker').classList.add('active');
+        }
+
+        function closeBatchPicker() {
+            document.getElementById('batchPicker').classList.remove('active');
+        }
+
+        async function applyBatchStatus(fieldKey, status) {
+            const ids = [...selectedIds];
+            const cfg = BATCH_FIELDS[fieldKey];
+            if (ids.length === 0) return;
+            if (!confirm(`將 ${ids.length} 筆的「${cfg.label}」改為「${status}」？`)) return;
+
+            closeBatchPicker();
+            const countEl = document.getElementById('batchCount');
+            const failed = [];
+
+            // Sequential updates keep us under Notion's rate limit
+            for (let i = 0; i < ids.length; i++) {
+                countEl.textContent = `更新中 ${i + 1}/${ids.length}…`;
+                try {
+                    const response = await fetch(`${API_BASE}?action=update&pageId=${ids[i]}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            properties: {
+                                [FIELDS[fieldKey]]: { status: { name: status } }
+                            }
+                        })
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                } catch (error) {
+                    console.error('Batch update error:', error);
+                    failed.push(ids[i]);
+                }
+            }
+
+            // Keep failed items selected so they can be retried
+            selectedIds = new Set(failed);
+            await fetchItems(true);
+
+            if (failed.length > 0) {
+                alert(`有 ${failed.length} 筆更新失敗，已保留選取，請重試`);
+            }
         }
 
         // Open form for new item
@@ -1712,8 +2019,15 @@
         }
 
         // Submit form
+        // Guard against double submit / delete while a write is in flight
+        let isSaving = false;
+
         async function handleSubmit(e) {
             e.preventDefault();
+            if (isSaving) return;
+            isSaving = true;
+            submitBtn.disabled = true;
+            submitBtn.textContent = '儲存中…';
 
             const data = {
                 properties: {
@@ -1798,17 +2112,25 @@
                     populateCategoryButtons();
                 }
 
-                closeModal();
+                // Wait until the list has reloaded from Notion before leaving the form
                 await fetchItems(true);
+                closeModal();
             } catch (error) {
                 console.error('Save error:', error);
                 alert('保存失敗，請重試');
+            } finally {
+                isSaving = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = '保存';
             }
         }
 
         // Delete item
         async function handleDelete() {
-            if (!currentItem || !confirm('確定刪除？')) return;
+            if (!currentItem || isSaving || !confirm('確定刪除？')) return;
+            isSaving = true;
+            deleteBtn.disabled = true;
+            deleteBtn.textContent = '刪除中…';
 
             try {
                 const response = await fetch(`${API_BASE}?action=delete&pageId=${currentItem.id}`, {
@@ -1817,11 +2139,16 @@
 
                 if (!response.ok) throw new Error('Failed to delete');
 
-                closeModal();
+                // Wait until the list has reloaded before leaving the form
                 await fetchItems(true);
+                closeModal();
             } catch (error) {
                 console.error('Delete error:', error);
                 alert('刪除失敗，請重試');
+            } finally {
+                isSaving = false;
+                deleteBtn.disabled = false;
+                deleteBtn.textContent = '刪除';
             }
         }
 
@@ -1850,6 +2177,17 @@
             itemForm.dispatchEvent(new Event('submit'));
         });
         itemForm.addEventListener('submit', handleSubmit);
+
+        // Batch bar listeners
+        document.getElementById('batchSelectAll').addEventListener('click', toggleSelectAll);
+        document.getElementById('batchClear').addEventListener('click', clearSelection);
+        document.getElementById('batchPickerCancel').addEventListener('click', closeBatchPicker);
+        document.getElementById('batchPicker').addEventListener('click', (e) => {
+            if (e.target.id === 'batchPicker') closeBatchPicker();
+        });
+        document.querySelectorAll('[data-batch-field]').forEach(btn => {
+            btn.addEventListener('click', () => openBatchPicker(btn.dataset.batchField));
+        });
 
         // Auto-fill jpyPrice when jpyCost changes
         document.getElementById('jpyCost').addEventListener('input', (e) => {
