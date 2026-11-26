@@ -630,6 +630,18 @@
             border-color: var(--primary);
         }
 
+        /* Exchange rate add row */
+        .rate-add-row {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .rate-add-row input {
+            flex: 1;
+            min-width: 0;
+        }
+
         /* Batch selection */
         .card.selected {
             border-color: var(--primary);
@@ -1100,6 +1112,16 @@
                         <label>重量 (KG)</label>
                         <input type="number" id="weight" placeholder="0" min="0" step="0.01" inputmode="decimal">
                     </div>
+
+                    <div class="form-group">
+                        <label>匯率（台幣 ÷ 日幣）</label>
+                        <div id="exchangeRateGroup" class="status-button-group" style="margin-bottom: 0.5rem;"></div>
+                        <div class="rate-add-row">
+                            <input type="number" id="exchangeRateCustom" placeholder="新增匯率，例如 0.3" min="0" step="0.0001" inputmode="decimal">
+                            <button type="button" class="btn btn-secondary btn-small" id="addExchangeRateBtn">加入</button>
+                        </div>
+                        <input type="hidden" id="exchangeRate" value="">
+                    </div>
                 </div>
 
                 <!-- 狀態 -->
@@ -1190,6 +1212,7 @@
             twdProfit: '台幣利潤',
             weight: '重量',
             notes: '備註',
+            exchangeRate: '匯率',
             buyStatus: '購買狀態',
             payStatus: '付款狀態',
             shipStatus: '發貨狀態',
@@ -1203,7 +1226,8 @@
             categories: [],
             buyStatuses: [],
             payStatuses: [],
-            shipStatuses: []
+            shipStatuses: [],
+            exchangeRates: []
         };
         let uploadedImages = [];
 
@@ -1288,9 +1312,13 @@
                     if (props[FIELDS.shipStatus]?.status?.options) {
                         fieldOptions.shipStatuses = props[FIELDS.shipStatus].status.options.map(o => o.name);
                     }
+                    if (props[FIELDS.exchangeRate]?.select?.options) {
+                        fieldOptions.exchangeRates = props[FIELDS.exchangeRate].select.options.map(o => o.name);
+                    }
 
                     populateCategoryButtons();
                     populateStatusButtons();
+                    populateExchangeRateButtons();
                     populateFilterButtons();
                 }
             } catch (error) {
@@ -1767,6 +1795,61 @@
             updateStats();
         }
 
+        // ===== Exchange rate =====
+
+        // Render the rate options as buttons (sorted numerically, no duplicates)
+        function populateExchangeRateButtons() {
+            const group = document.getElementById('exchangeRateGroup');
+            fieldOptions.exchangeRates = [...new Set(fieldOptions.exchangeRates)]
+                .sort((a, b) => Number(a) - Number(b));
+            group.innerHTML = '';
+
+            fieldOptions.exchangeRates.forEach(rate => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'status-btn';
+                btn.textContent = rate;
+                btn.dataset.rate = rate;
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    setExchangeRate(rate);
+                });
+                group.appendChild(btn);
+            });
+            highlightExchangeRate();
+        }
+
+        function highlightExchangeRate() {
+            const current = document.getElementById('exchangeRate').value;
+            document.querySelectorAll('#exchangeRateGroup .status-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.rate === current);
+            });
+        }
+
+        // Select a rate for the current form; adds it to the list if it is new
+        function setExchangeRate(rate) {
+            const value = rate ? String(Number(rate)) : '';
+            document.getElementById('exchangeRate').value = value;
+
+            if (value && !fieldOptions.exchangeRates.includes(value)) {
+                // Notion creates the select option automatically on save
+                fieldOptions.exchangeRates.push(value);
+                populateExchangeRateButtons();
+            } else {
+                highlightExchangeRate();
+            }
+        }
+
+        document.getElementById('addExchangeRateBtn').addEventListener('click', () => {
+            const input = document.getElementById('exchangeRateCustom');
+            if (!input.value || !(Number(input.value) > 0)) {
+                alert('請輸入大於 0 的匯率數字');
+                return;
+            }
+            setExchangeRate(input.value);
+            input.value = '';
+        });
+
         // ===== Batch selection =====
 
         // Tap on a card: toggle selection while in selection mode, otherwise open editor
@@ -1899,6 +1982,10 @@
             itemForm.reset();
             document.getElementById('productImages').value = '';
             document.getElementById('notes').value = '';
+            document.getElementById('exchangeRateCustom').value = '';
+            // Default to the rate used by the most recent request (items are sorted newest first)
+            const latest = items.find(item => getPropertyValue(item.properties?.[FIELDS.exchangeRate]));
+            setExchangeRate(latest ? getPropertyValue(latest.properties[FIELDS.exchangeRate]) : '');
             renderImagePreview();
             const today = new Date().toISOString().split('T')[0];
             document.getElementById('purchaseDate').value = today;
@@ -1978,6 +2065,8 @@
             document.getElementById('twdPrice').value = getPropertyValue(props[FIELDS.twdPrice]);
             document.getElementById('weight').value = getPropertyValue(props[FIELDS.weight]);
             document.getElementById('notes').value = getPropertyValue(props[FIELDS.notes]);
+            document.getElementById('exchangeRateCustom').value = '';
+            setExchangeRate(getPropertyValue(props[FIELDS.exchangeRate]));
             document.getElementById('purchaseDate').value = getPropertyValue(props[FIELDS.purchaseDate]);
 
             // Restore images
@@ -2063,6 +2152,11 @@
                     },
                     [FIELDS.notes]: {
                         rich_text: [{ text: { content: document.getElementById('notes').value } }]
+                    },
+                    [FIELDS.exchangeRate]: {
+                        select: document.getElementById('exchangeRate').value
+                            ? { name: document.getElementById('exchangeRate').value }
+                            : null
                     },
                     [FIELDS.buyStatus]: {
                         status: { name: getActiveStatusValue('buyStatusGroup') }
