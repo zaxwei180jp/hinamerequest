@@ -774,8 +774,24 @@
             color: #8A8A8A;
         }
 
-        .st-table .c-qty {
+        .st-table .c-no {
+            width: 2.25rem;
+            color: #8A8A8A;
+        }
+
+        .st-table .c-cat {
             width: 4.5rem;
+        }
+
+        .st-table .c-qty {
+            width: 3.5rem;
+            text-align: right;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .st-table .c-twd {
+            width: 5.5rem;
             text-align: right;
             font-weight: 700;
             white-space: nowrap;
@@ -1960,10 +1976,13 @@
 
             const rowsHtml = rows.map((item, i) => {
                 const p = item.properties || {};
+                const twd = Number(getPropertyValue(p[FIELDS.twdTotal])) || 0;
                 return `<tr>
                     <td class="c-no">${i + 1}</td>
                     <td>${escapeHtml(getPropertyValue(p[FIELDS.productName]))}</td>
+                    <td class="c-cat">${escapeHtml(getPropertyValue(p[FIELDS.category]))}</td>
                     <td class="c-qty">${formatNumber(getPropertyValue(p[FIELDS.quantity]))}</td>
+                    <td class="c-twd">$${formatNumber(twd)}</td>
                 </tr>`;
             }).join('');
 
@@ -1975,12 +1994,12 @@
                 <div class="st-section">商品明細（${rows.length} 項）</div>
                 <table class="st-table">
                     <thead>
-                        <tr><th class="c-no">#</th><th>商品名稱</th><th class="c-qty">數量</th></tr>
+                        <tr><th class="c-no">#</th><th>商品名稱</th><th class="c-cat">類別</th><th class="c-qty">數量</th><th class="c-twd">台幣總價</th></tr>
                     </thead>
                     <tbody>${rowsHtml}</tbody>
                     <tfoot>
-                        <tr><td></td><td>數量合計</td><td class="c-qty">${formatNumber(totalQty)}</td></tr>
-                        <tr><td></td><td>台幣總價加總</td><td class="c-qty">$${formatNumber(totalTwd)}</td></tr>
+                        <tr><td></td><td colspan="2">數量合計</td><td class="c-qty">${formatNumber(totalQty)}</td><td></td></tr>
+                        <tr><td></td><td colspan="3">台幣總價加總</td><td class="c-twd">$${formatNumber(totalTwd)}</td></tr>
                     </tfoot>
                 </table>
                 <div class="st-footer">${dateText} 製表</div>
