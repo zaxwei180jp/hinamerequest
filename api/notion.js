@@ -33,17 +33,38 @@ export default async function handler(req, res) {
       return res.status(response.status).json(data);
     }
 
-    // 查詢資料庫
+    // 查詢資料庫（逐頁讀完，Notion 每次最多回傳 100 筆）
     if (action === 'query') {
-      const response = await fetch(`${notionUrl}/databases/${databaseId}/query`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          sorts: [{ property: 'title', direction: 'descending' }]
-        })
-      });
-      const data = await response.json();
-      return res.status(response.status).json(data);
+      const allResults = [];
+      let startCursor;
+      let pages = 0;
+      const MAX_PAGES = 100; // 安全上限：最多 10,000 筆
+
+      do {
+        const body = {
+          sorts: [{ property: 'title', direction: 'descending' }],
+          page_size: 100
+        };
+        if (startCursor) body.start_cursor = startCursor;
+
+        const response = await fetch(`${notionUrl}/databases/${databaseId}/query`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body)
+        });
+        const data = await response.json();
+
+        // 任何一頁失敗就整體回報錯誤，避免只拿到部分資料
+        if (!response.ok) {
+          return res.status(response.status).json(data);
+        }
+
+        allResults.push(...(data.results || []));
+        startCursor = data.has_more ? data.next_cursor : undefined;
+        pages++;
+      } while (startCursor && pages < MAX_PAGES);
+
+      return res.status(200).json({ object: 'list', results: allResults, has_more: false });
     }
 
     // 更新頁面
