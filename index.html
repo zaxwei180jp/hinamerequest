@@ -711,87 +711,93 @@
             max-width: 560px;
             min-height: 100%;
             margin: 0 auto;
-            padding: 1.5rem 1.25rem 2.5rem;
+            padding: 1.25rem 1rem 2rem;
             background-color: #FFFFFF;
+            color: #3A3A3A;
         }
 
         .st-label {
-            font-size: 0.75rem;
+            font-size: 0.65rem;
             font-weight: 700;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.12em;
             color: #8A7FA0;
         }
 
         .st-title {
-            font-size: 1.875rem;
+            font-size: 1.25rem;
             font-weight: 800;
-            margin: 0.25rem 0 0.375rem;
+            margin: 0.2rem 0 0.25rem;
         }
 
         .st-customer {
-            font-size: 1.05rem;
+            font-size: 0.95rem;
             font-weight: 700;
-            padding-bottom: 0.875rem;
+            padding-bottom: 0.625rem;
             border-bottom: 2px solid #EFE7E7;
         }
 
         .st-filters {
-            font-size: 0.8rem;
+            font-size: 0.7rem;
             color: #8A8080;
             line-height: 1.6;
-            margin-top: 0.5rem;
+            margin: 0.625rem 0 0;
+            padding: 0.5rem 0.625rem;
+            background-color: #F7F3F3;
+            border-radius: 6px;
         }
 
         .st-section {
-            font-size: 1rem;
+            font-size: 0.8rem;
             font-weight: 700;
-            margin: 1.375rem 0 0.625rem;
+            color: #5A5A5A;
+            margin: 1rem 0 0.4rem;
         }
 
         .st-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 0.95rem;
+            table-layout: fixed;
+            font-size: 0.8rem;
+            font-variant-numeric: tabular-nums;
         }
 
         .st-table th,
         .st-table td {
-            padding: 0.625rem 0.25rem;
+            padding: 0.45rem 0.35rem;
             border-bottom: 1px solid #F0EAEA;
             text-align: left;
-            vertical-align: top;
+            vertical-align: middle;
             word-break: break-word;
         }
 
-        .st-table th {
-            font-size: 0.75rem;
-            color: #8A8A8A;
+        .st-table thead th {
+            font-size: 0.65rem;
             font-weight: 600;
+            color: #8A8080;
+            background-color: #F7F3F3;
+            border-bottom: 1px solid #E8DEDE;
         }
 
         .st-table .c-no {
-            width: 2.25rem;
-            color: #8A8A8A;
-        }
-
-        .st-table .c-no {
-            width: 2.25rem;
-            color: #8A8A8A;
+            width: 1.75rem;
+            color: #A09898;
+            text-align: center;
         }
 
         .st-table .c-cat {
-            width: 4.5rem;
+            width: 4rem;
+            color: #6E6868;
         }
 
         .st-table .c-qty {
-            width: 3.5rem;
+            width: 3rem;
             text-align: right;
             font-weight: 700;
             white-space: nowrap;
         }
 
         .st-table .c-twd {
-            width: 5.5rem;
+            width: 5rem;
             text-align: right;
             font-weight: 700;
             white-space: nowrap;
@@ -800,45 +806,25 @@
         .st-table tfoot td {
             border-bottom: none;
             font-weight: 800;
-            font-size: 1rem;
-            padding-top: 0.875rem;
+            font-size: 0.8rem;
+            padding-top: 0.5rem;
+        }
+
+        .st-table tfoot tr:first-child td {
+            border-top: 1px solid #D9CFCF;
+        }
+
+        .st-table tfoot tr:last-child td {
+            padding-top: 0.25rem;
+            padding-bottom: 0.25rem;
+            color: #B07F7F;
         }
 
         .st-footer {
-            margin-top: 1.75rem;
+            margin-top: 1.25rem;
             text-align: center;
-            font-size: 0.75rem;
-            color: #9A9A9A;
-        }
-
-        @media print {
-            body * {
-                visibility: hidden !important;
-            }
-
-            #statementModal,
-            #statementModal * {
-                visibility: visible !important;
-            }
-
-            #statementModal {
-                position: absolute;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: auto;
-                background-color: #FFFFFF;
-                overflow: visible;
-            }
-
-            .statement-toolbar {
-                display: none !important;
-            }
-
-            .statement-sheet {
-                max-width: none;
-                padding: 0;
-            }
+            font-size: 0.65rem;
+            color: #A09898;
         }
 
         /* Batch selection */
