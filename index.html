@@ -642,6 +642,147 @@
             min-width: 0;
         }
 
+        /* Export list */
+        .statement-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1200;
+            background-color: #F4F1EE;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .statement-modal.active {
+            display: block;
+        }
+
+        .statement-toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            display: flex;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem;
+            background-color: var(--surface);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .statement-sheet {
+            max-width: 560px;
+            min-height: 100%;
+            margin: 0 auto;
+            padding: 1.5rem 1.25rem 2.5rem;
+            background-color: #FFFFFF;
+        }
+
+        .st-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #8A7FA0;
+        }
+
+        .st-title {
+            font-size: 1.875rem;
+            font-weight: 800;
+            margin: 0.25rem 0 0.375rem;
+        }
+
+        .st-customer {
+            font-size: 1.05rem;
+            font-weight: 700;
+            padding-bottom: 0.875rem;
+            border-bottom: 2px solid #EFE7E7;
+        }
+
+        .st-section {
+            font-size: 1rem;
+            font-weight: 700;
+            margin: 1.375rem 0 0.625rem;
+        }
+
+        .st-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95rem;
+        }
+
+        .st-table th,
+        .st-table td {
+            padding: 0.625rem 0.25rem;
+            border-bottom: 1px solid #F0EAEA;
+            text-align: left;
+            vertical-align: top;
+            word-break: break-word;
+        }
+
+        .st-table th {
+            font-size: 0.75rem;
+            color: #8A8A8A;
+            font-weight: 600;
+        }
+
+        .st-table .c-no {
+            width: 2.25rem;
+            color: #8A8A8A;
+        }
+
+        .st-table .c-qty {
+            width: 4.5rem;
+            text-align: right;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .st-table tfoot td {
+            border-bottom: none;
+            font-weight: 800;
+            font-size: 1rem;
+            padding-top: 0.875rem;
+        }
+
+        .st-footer {
+            margin-top: 1.75rem;
+            text-align: center;
+            font-size: 0.75rem;
+            color: #9A9A9A;
+        }
+
+        @media print {
+            body * {
+                visibility: hidden !important;
+            }
+
+            #statementModal,
+            #statementModal * {
+                visibility: visible !important;
+            }
+
+            #statementModal {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: auto;
+                background-color: #FFFFFF;
+                overflow: visible;
+            }
+
+            .statement-toolbar {
+                display: none !important;
+            }
+
+            .statement-sheet {
+                max-width: none;
+                padding: 0;
+            }
+        }
+
         /* Batch selection */
         .card.selected {
             border-color: var(--primary);
@@ -1008,6 +1149,7 @@
                         <div id="filterShipStatus" class="filter-buttons"></div>
                     </div>
                     <button id="clearFilters" class="btn btn-secondary btn-small">清除篩選</button>
+                    <button id="exportStatementBtn" class="btn btn-primary btn-small">匯出清單</button>
                 </div>
             </div>
         </div>
@@ -1164,6 +1306,15 @@
                 </div>
             </form>
         </div>
+    </div>
+
+    <!-- Export list preview -->
+    <div class="statement-modal" id="statementModal">
+        <div class="statement-toolbar">
+            <button type="button" class="btn btn-secondary btn-small" id="statementClose">關閉</button>
+            <button type="button" class="btn btn-primary btn-small" id="statementPrint">列印 / 存成 PDF</button>
+        </div>
+        <div class="statement-sheet" id="statementSheet"></div>
     </div>
 
     <!-- Batch action bar -->
@@ -1684,6 +1835,92 @@
 
         function clearProductName() {
             document.getElementById('productName').value = '';
+        }
+
+        // ===== Export list =====
+
+        // Same filter rules as renderList, but returns the matching items
+        function getFilteredItems() {
+            return items.filter(item => {
+                const props = item.properties || {};
+                const customer = getPropertyValue(props[FIELDS.customer]);
+                const buyStatus = getPropertyValue(props[FIELDS.buyStatus]);
+                const payStatus = getPropertyValue(props[FIELDS.payStatus]);
+                const shipStatus = getPropertyValue(props[FIELDS.shipStatus]);
+                const purchaseDate = getPropertyValue(props[FIELDS.purchaseDate]);
+
+                if (filters.customer && !customer.toLowerCase().includes(filters.customer.toLowerCase())) return false;
+                if (filters.buyStatus.length > 0 && !filters.buyStatus.includes(buyStatus)) return false;
+                if (filters.payStatus.length > 0 && !filters.payStatus.includes(payStatus)) return false;
+                if (filters.shipStatus.length > 0 && !filters.shipStatus.includes(shipStatus)) return false;
+                if (filters.dateStart && purchaseDate < filters.dateStart) return false;
+                if (filters.dateEnd && purchaseDate > filters.dateEnd) return false;
+                return true;
+            });
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        function exportStatement() {
+            const rows = getFilteredItems();
+            if (rows.length === 0) {
+                alert('目前沒有可匯出的需求單');
+                return;
+            }
+
+            const customers = [...new Set(
+                rows.map(item => getPropertyValue(item.properties[FIELDS.customer])).filter(Boolean)
+            )];
+            if (customers.length !== 1) {
+                alert('請先用「客戶名稱」篩選成單一客戶再匯出');
+                return;
+            }
+
+            // Sort by request number so the list reads in order
+            rows.sort((a, b) => String(getPropertyValue(a.properties[FIELDS.title]))
+                .localeCompare(String(getPropertyValue(b.properties[FIELDS.title])), 'en', { numeric: true }));
+
+            const totalQty = rows.reduce((sum, item) =>
+                sum + (Number(getPropertyValue(item.properties[FIELDS.quantity])) || 0), 0);
+            const totalTwd = rows.reduce((sum, item) =>
+                sum + (Number(getPropertyValue(item.properties[FIELDS.twdTotal])) || 0), 0);
+
+            const now = new Date();
+            const dateText = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`;
+
+            const rowsHtml = rows.map((item, i) => {
+                const p = item.properties || {};
+                return `<tr>
+                    <td class="c-no">${i + 1}</td>
+                    <td>${escapeHtml(getPropertyValue(p[FIELDS.productName]))}</td>
+                    <td class="c-qty">${formatNumber(getPropertyValue(p[FIELDS.quantity]))}</td>
+                </tr>`;
+            }).join('');
+
+            document.getElementById('statementSheet').innerHTML = `
+                <div class="st-label">LIST</div>
+                <div class="st-title">清單</div>
+                <div class="st-customer">${escapeHtml(customers[0])}</div>
+                <div class="st-section">商品明細（${rows.length} 項）</div>
+                <table class="st-table">
+                    <thead>
+                        <tr><th class="c-no">#</th><th>商品名稱</th><th class="c-qty">數量</th></tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                    <tfoot>
+                        <tr><td></td><td>數量合計</td><td class="c-qty">${formatNumber(totalQty)}</td></tr>
+                        <tr><td></td><td>台幣總價加總</td><td class="c-qty">$${formatNumber(totalTwd)}</td></tr>
+                    </tfoot>
+                </table>
+                <div class="st-footer">${dateText} 製表</div>
+            `;
+
+            document.getElementById('statementModal').classList.add('active');
+            window.scrollTo(0, 0);
         }
 
         // Render list
@@ -2271,6 +2508,13 @@
             itemForm.dispatchEvent(new Event('submit'));
         });
         itemForm.addEventListener('submit', handleSubmit);
+
+        // Export list listeners
+        document.getElementById('exportStatementBtn').addEventListener('click', exportStatement);
+        document.getElementById('statementClose').addEventListener('click', () => {
+            document.getElementById('statementModal').classList.remove('active');
+        });
+        document.getElementById('statementPrint').addEventListener('click', () => window.print());
 
         // Batch bar listeners
         document.getElementById('batchSelectAll').addEventListener('click', toggleSelectAll);
