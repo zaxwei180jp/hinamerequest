@@ -672,6 +672,41 @@
             border-bottom: 1px solid var(--border);
         }
 
+        .export-img {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1300;
+            background-color: #F4F1EE;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .export-img.active {
+            display: block;
+        }
+
+        .export-img-hint {
+            align-self: center;
+            font-size: 0.8rem;
+            color: #8A8080;
+        }
+
+        .export-img-body {
+            padding: 1rem;
+        }
+
+        .export-img-body img {
+            display: block;
+            width: 100%;
+            height: auto;
+            background-color: #FFFFFF;
+            border-radius: 8px;
+        }
+
         .statement-sheet {
             max-width: 560px;
             min-height: 100%;
@@ -1096,6 +1131,7 @@
             }
         }
     </style>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 </head>
 <body>
     <!-- Header -->
@@ -1319,9 +1355,20 @@
     <div class="statement-modal" id="statementModal">
         <div class="statement-toolbar">
             <button type="button" class="btn btn-secondary btn-small" id="statementClose">關閉</button>
-            <button type="button" class="btn btn-primary btn-small" id="statementPrint">列印 / 存成 PDF</button>
+            <button type="button" class="btn btn-primary btn-small" id="statementImage">產生圖片</button>
         </div>
         <div class="statement-sheet" id="statementSheet"></div>
+    </div>
+
+    <!-- Exported image preview (long-press to save on iPhone) -->
+    <div class="export-img" id="exportImg">
+        <div class="statement-toolbar">
+            <button type="button" class="btn btn-secondary btn-small" id="exportImgClose">關閉</button>
+            <span class="export-img-hint">長按圖片可儲存到相簿</span>
+        </div>
+        <div class="export-img-body">
+            <img id="exportImgPic" alt="清單圖片">
+        </div>
     </div>
 
     <!-- Batch action bar -->
@@ -2534,7 +2581,34 @@
         document.getElementById('statementClose').addEventListener('click', () => {
             document.getElementById('statementModal').classList.remove('active');
         });
-        document.getElementById('statementPrint').addEventListener('click', () => window.print());
+        document.getElementById('exportImgClose').addEventListener('click', () => {
+            document.getElementById('exportImg').classList.remove('active');
+            document.getElementById('exportImgPic').removeAttribute('src');
+        });
+        document.getElementById('statementImage').addEventListener('click', async () => {
+            const btn = document.getElementById('statementImage');
+            if (typeof html2canvas !== 'function') {
+                alert('圖片功能載入失敗，請確認網路後再試');
+                return;
+            }
+            btn.disabled = true;
+            btn.textContent = '產生中…';
+            try {
+                const canvas = await html2canvas(document.getElementById('statementSheet'), {
+                    scale: 2,
+                    backgroundColor: '#FFFFFF',
+                    useCORS: true
+                });
+                document.getElementById('exportImgPic').src = canvas.toDataURL('image/png');
+                document.getElementById('exportImg').classList.add('active');
+                window.scrollTo(0, 0);
+            } catch (err) {
+                alert('產生圖片失敗，請再試一次');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '產生圖片';
+            }
+        });
 
         // Batch bar listeners
         document.getElementById('batchSelectAll').addEventListener('click', toggleSelectAll);
