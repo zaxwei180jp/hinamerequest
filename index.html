@@ -700,6 +700,13 @@
             border-bottom: 2px solid #EFE7E7;
         }
 
+        .st-filters {
+            font-size: 0.8rem;
+            color: #8A8080;
+            line-height: 1.6;
+            margin-top: 0.5rem;
+        }
+
         .st-section {
             font-size: 1rem;
             font-weight: 700;
@@ -1859,6 +1866,18 @@
             });
         }
 
+        function describeFilters() {
+            const parts = [];
+            if (filters.customer) parts.push(`客戶名稱包含「${filters.customer}」`);
+            if (filters.dateStart || filters.dateEnd) {
+                parts.push(`採購日期：${filters.dateStart || '不限'} 至 ${filters.dateEnd || '不限'}`);
+            }
+            if (filters.buyStatus.length) parts.push(`購買狀態：${filters.buyStatus.join('、')}`);
+            if (filters.payStatus.length) parts.push(`付款狀態：${filters.payStatus.join('、')}`);
+            if (filters.shipStatus.length) parts.push(`發貨狀態：${filters.shipStatus.join('、')}`);
+            return parts.length ? parts : ['未套用篩選條件'];
+        }
+
         function escapeHtml(value) {
             return String(value ?? '').replace(/[&<>"']/g, c => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -1905,6 +1924,7 @@
                 <div class="st-label">LIST</div>
                 <div class="st-title">清單</div>
                 <div class="st-customer">${escapeHtml(customers[0])}</div>
+                <div class="st-filters">${describeFilters().map(line => `<div>${escapeHtml(line)}</div>`).join('')}</div>
                 <div class="st-section">商品明細（${rows.length} 項）</div>
                 <table class="st-table">
                     <thead>
