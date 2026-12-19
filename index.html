@@ -269,6 +269,60 @@
             color: var(--text);
         }
 
+        /* Customer autocomplete (from 收件人 database) */
+        .customer-suggest {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            margin-top: 4px;
+            background-color: #FFFFFF;
+            border: 1px solid #E8DEDE;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+            max-height: 260px;
+            overflow-y: auto;
+            z-index: 20;
+        }
+
+        .customer-suggest.active {
+            display: block;
+        }
+
+        .customer-suggest-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            min-height: 44px;
+            padding: 0.6rem 0.9rem;
+            background: none;
+            border: none;
+            border-bottom: 1px solid #F3EEEE;
+            text-align: left;
+            font-size: 0.95rem;
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        .customer-suggest-item:active {
+            background-color: #F7F3F3;
+        }
+
+        .cs-code {
+            font-size: 0.8rem;
+            color: #8A8A8A;
+            margin-left: 0.75rem;
+            white-space: nowrap;
+        }
+
+        .customer-suggest-new {
+            padding: 0.6rem 0.9rem;
+            font-size: 0.85rem;
+            color: #B07F7F;
+        }
+
         .badges {
             display: flex;
             flex-wrap: nowrap;
@@ -1233,8 +1287,9 @@
                     <div class="form-group">
                         <label>客戶</label>
                         <div class="input-wrapper">
-                            <input type="text" id="customer" placeholder="客戶名稱" required>
+                            <input type="text" id="customer" placeholder="客戶名稱" required autocomplete="off">
                             <button type="button" class="clear-btn" onclick="clearCustomer()">✕</button>
+                            <div class="customer-suggest" id="customerSuggest"></div>
                         </div>
                     </div>
 
@@ -1494,6 +1549,7 @@
         // Initialize
         async function init() {
             await fetchFieldOptions();
+            fetchCustomers();
             await fetchItems();
         }
 
@@ -1887,6 +1943,111 @@
 
         function clearCustomer() {
             document.getElementById('customer').value = '';
+            hideCustomerSuggest();
+        }
+
+        // ===== Customer autocomplete (收件人 database) =====
+        // 把收件人資料庫的 Database ID 填在這裡
+        const CUSTOMER_DB_ID = '43bc662d5fc480d3b57fd7bc678d4f9a';
+        const CUSTOMER_NAME_FIELD = '客戶名稱';
+        const CUSTOMER_CODE_FIELD = '客戶編號';
+
+        let customerList = [];
+        let customerSchema = {};
+        let customersLoaded = false;
+        let currentSuggestions = [];
+
+        async function fetchCustomers() {
+            if (!CUSTOMER_DB_ID) return;
+            try {
+                const [schemaRes, listRes] = await Promise.all([
+                    fetch(`${API_BASE}?action=getDatabase&databaseId=${CUSTOMER_DB_ID}`, { cache: 'no-store' }),
+                    fetch(`${API_BASE}?action=query&databaseId=${CUSTOMER_DB_ID}`, { cache: 'no-store' })
+                ]);
+                if (!schemaRes.ok || !listRes.ok) throw new Error('Failed to load customers');
+                const schema = await schemaRes.json();
+                const list = await listRes.json();
+                customerSchema = schema.properties || {};
+                customerList = (list.results || [])
+                    .map(page => ({
+                        id: page.id,
+                        name: getPropertyValue(page.properties[CUSTOMER_NAME_FIELD]).trim(),
+                        code: getPropertyValue(page.properties[CUSTOMER_CODE_FIELD])
+                    }))
+                    .filter(c => c.name);
+                customersLoaded = true;
+            } catch (error) {
+                console.warn('客戶資料載入失敗:', error);
+            }
+        }
+
+        function renderCustomerSuggest() {
+            const input = document.getElementById('customer');
+            const box = document.getElementById('customerSuggest');
+            const query = input.value.trim();
+            if (!query) return hideCustomerSuggest();
+
+            const q = query.toLowerCase();
+            currentSuggestions = customerList
+                .filter(c => c.name.toLowerCase().includes(q))
+                .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1))
+                .slice(0, 8);
+
+            const exact = customerList.some(c => c.name.toLowerCase() === q);
+            let html = currentSuggestions.map((c, i) => `
+                <button type="button" class="customer-suggest-item" data-idx="${i}">
+                    <span>${escapeHtml(c.name)}</span>
+                    ${c.code ? `<span class="cs-code">${escapeHtml(c.code)}</span>` : ''}
+                </button>`).join('');
+            if (!exact) {
+                html += `<div class="customer-suggest-new">＋ 新增客戶「${escapeHtml(query)}」（儲存時自動建立）</div>`;
+            }
+            box.innerHTML = html;
+            box.classList.add('active');
+        }
+
+        function hideCustomerSuggest() {
+            const box = document.getElementById('customerSuggest');
+            if (box) box.classList.remove('active');
+        }
+
+        // Make sure the name exists in the 收件人 database; create it if it is new.
+        async function ensureCustomer(rawName) {
+            const name = (rawName || '').trim();
+            if (!name || !CUSTOMER_DB_ID) return;
+
+            if (!customersLoaded) await fetchCustomers();
+            const existing = customerList.find(c => c.name.toLowerCase() === name.toLowerCase());
+            if (existing) return;
+
+            const nameType = customerSchema[CUSTOMER_NAME_FIELD]?.type === 'rich_text' ? 'rich_text' : 'title';
+            const nameProp = { [nameType]: [{ text: { content: name } }] };
+
+            // 客戶編號：取現有最大編號 +1，補滿 3 位數（001 → 040 → 041）
+            const usedNumbers = customerList
+                .map(c => String(c.code).trim())
+                .filter(code => /^\d+$/.test(code))
+                .map(code => parseInt(code, 10));
+            const nextCode = String((usedNumbers.length ? Math.max(...usedNumbers) : 0) + 1).padStart(3, '0');
+            const codeType = customerSchema[CUSTOMER_CODE_FIELD]?.type || 'rich_text';
+            const codeProp = codeType === 'number'
+                ? { number: Number(nextCode) }
+                : { [codeType === 'title' ? 'title' : 'rich_text']: [{ text: { content: nextCode } }] };
+
+            const response = await fetch(API_BASE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    parent: { database_id: CUSTOMER_DB_ID },
+                    properties: {
+                        [CUSTOMER_NAME_FIELD]: nameProp,
+                        [CUSTOMER_CODE_FIELD]: codeProp
+                    }
+                })
+            });
+            if (!response.ok) throw new Error('Failed to create customer');
+            const page = await response.json();
+            customerList.push({ id: page.id, name, code: nextCode });
         }
 
         function clearProductName() {
@@ -2433,7 +2594,7 @@
                         title: [{ text: { content: document.getElementById('title').value } }]
                     },
                     [FIELDS.customer]: {
-                        rich_text: [{ text: { content: document.getElementById('customer').value } }]
+                        rich_text: [{ text: { content: document.getElementById('customer').value.trim() } }]
                     },
                     [FIELDS.category]: {
                         select: { name: document.getElementById('category').value }
@@ -2483,6 +2644,9 @@
             };
 
             try {
+                // 新客戶自動建立到收件人資料庫
+                await ensureCustomer(document.getElementById('customer').value);
+
                 if (currentItem) {
                     // Update
                     const response = await fetch(`${API_BASE}?action=update&pageId=${currentItem.id}`, {
@@ -2562,6 +2726,20 @@
             itemForm.reset();
             window.scrollTo(0, 0);
         }
+
+        // Customer autocomplete listeners
+        const customerInput = document.getElementById('customer');
+        const customerSuggestBox = document.getElementById('customerSuggest');
+        customerInput.addEventListener('input', renderCustomerSuggest);
+        customerInput.addEventListener('blur', hideCustomerSuggest);
+        // mousedown + preventDefault keeps focus on the input so the tap registers before blur
+        customerSuggestBox.addEventListener('mousedown', e => {
+            const item = e.target.closest('.customer-suggest-item');
+            if (!item) return;
+            e.preventDefault();
+            customerInput.value = currentSuggestions[Number(item.dataset.idx)].name;
+            hideCustomerSuggest();
+        });
 
         // Event listeners
         newBtn.addEventListener('click', newItem);
